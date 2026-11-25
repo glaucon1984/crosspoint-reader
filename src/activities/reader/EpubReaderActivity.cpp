@@ -64,6 +64,7 @@
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
 #include "util/ScreenshotUtil.h"
+#include "xray/XRayBook.h"
 
 namespace {
 // The X4 Pro and X4 Classic carry the X4's panel but sit outside isXteinkDevice()
@@ -214,6 +215,8 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
       (Storage.exists(newBookmarkPath.c_str()) || !Storage.rename(oldBookmarkPath.c_str(), newBookmarkPath.c_str()))) {
     LOG_ERR("ERS", "Failed to move bookmarks %s -> %s (non-fatal)", oldBookmarkPath.c_str(), newBookmarkPath.c_str());
   }
+  // The X-Ray sidecar is named after the book, so it follows it.
+  xray::moveSidecar(srcPath, dstPath);
 
   RECENT_BOOKS.updatePath(srcPath, dstPath, oldCachePath, cacheMoved ? newCachePath : oldCachePath);
   syncEngine::sleepBookMoved(srcPath, dstPath);
@@ -386,7 +389,7 @@ void EpubReaderActivity::openReaderMenu() {
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
-                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
+                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), hasXRay(), selectedMenuAction),
                          [this](const ActivityResult& result) {
                            const auto& menu = std::get<MenuResult>(result.data);
 
@@ -549,8 +552,15 @@ void EpubReaderActivity::idlePrewarmTick() {
   }
 }
 
+bool EpubReaderActivity::hasXRay() {
+  if (xraySidecar == XRaySidecar::Unchecked) {
+    xraySidecar = epub && xray::bookHasSidecar(epub->getPath()) ? XRaySidecar::Present : XRaySidecar::Absent;
+  }
+  return xraySidecar == XRaySidecar::Present;
+}
+
 void EpubReaderActivity::openDictionaryWordSelect() {
-  if (SETTINGS.dictionaryName[0] == '\0') {
+  if (SETTINGS.dictionaryName[0] == '\0' && !hasXRay()) {
     pendingLookupSelection = {};
     showDictionaryMessage = true;
     dictionaryMessageTime = millis();
@@ -618,6 +628,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
                                                            marginTop, initialX, initialY, mode);
   if (activity && restoreSelection.valid) activity->setInitialSelection(restoreSelection);
+  if (activity && hasXRay()) activity->offerLookup();
   if (!activity) {
     LOG_ERR("CLIP", "Failed to allocate clipping selection activity");
     requestUpdate();
@@ -684,6 +695,11 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
         LOG_ERR("CLIP", "OOM: dictionary lookup activity");
         requestUpdate();
         return;
+      }
+      if (hasXRay() && section && currentSpineIndex == spineIndex) {
+        // The page that ends the selection is the last one the reader has seen.
+        lookup->enableXRay(epub, {currentSpineIndex, section->currentPage, section->estimatedTotalPages(),
+                                  !section->isBuilding() && !section->isPartial()});
       }
       lookupReturnSelection = lookupReturnSelectionFor(clipping);
       startActivityForResult(std::move(lookup), [this](const ActivityResult& result) {
@@ -3267,7 +3283,7 @@ void EpubReaderActivity::applyReaderTextSettings() {
 void EpubReaderActivity::buildMoreActions() {
   using MA = EpubReaderMenuActivity::MenuAction;
   EpubReaderMenuActivity::buildMenuItems(moreItems, !currentPageFootnotes.empty(), !cachedBookmarks.empty(),
-                                         CLIPPINGS.hasClippings());
+                                         CLIPPINGS.hasClippings(), hasXRay());
   moreItems.erase(std::remove_if(moreItems.begin(), moreItems.end(),
                                  [](const auto& item) {
                                    return item.action == MA::SELECT_CHAPTER || item.action == MA::TEXT_SETTINGS;

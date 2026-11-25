@@ -53,6 +53,11 @@ class EpubReaderActivity final : public ReaderActivity {
   bool showBookmarkMessage = false;
   bool showDictionaryMessage = false;
   unsigned long dictionaryMessageTime = 0UL;
+  // Whether the book has an X-Ray sidecar: lookups then work without a dictionary and ask
+  // it first. Looked for on first use, not at every book open.
+  enum class XRaySidecar : uint8_t { Unchecked, Absent, Present };
+  XRaySidecar xraySidecar = XRaySidecar::Unchecked;
+  bool hasXRay();
   bool showFontDamagedMessage = false;
   unsigned long fontDamagedMessageTime = 0UL;
   bool showClippingMessage = false;

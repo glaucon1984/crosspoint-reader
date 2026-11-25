@@ -28,6 +28,10 @@ class DictionaryDefinitionActivity final : public Activity {
 
   bool enableLookup(Dictionary& dictionary, std::string&& query);
 
+  // For a card shown in place of the dictionary's entry: Confirm, or a long press on
+  // the card, closes it with *requested set so that the caller can show that entry.
+  void offerDictionary(bool* requested) { dictionaryRequested = requested; }
+
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -107,6 +111,7 @@ class DictionaryDefinitionActivity final : public Activity {
   Definition content;
   const bool htmlDefinition;
   std::unique_ptr<LookupState> lookup;
+  bool* dictionaryRequested = nullptr;
   StrId message = StrId::STR_DICT_NOT_FOUND;
   unsigned long messageTime = 0;
   bool messageVisible = false;

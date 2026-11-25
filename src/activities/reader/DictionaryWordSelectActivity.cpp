@@ -33,6 +33,21 @@ void DictionaryWordSelectActivity::performLookup() {
     popupMsg = StrId::STR_DICT_LOOKING_UP;
     popup = Popup::Busy;
   }
+  bool busyPainted = false;
+  if (xrayEpub) {
+    requestUpdateAndWait();  // paint the page + busy popup before reading the sidecar
+    busyPainted = true;
+    const bool shown = showXRayCard();
+    xrayEpub.reset();
+    if (shown) return;
+  }
+  if (SETTINGS.dictionaryName[0] == '\0') {
+    popup = Popup::NotFound;
+    popupMsg = StrId::STR_DICT_NOT_FOUND;
+    popupTime = millis();
+    requestUpdate();
+    return;
+  }
   if (!dictOpenAttempted) {
     dictOpenAttempted = true;
     dictOpenOk = dict.open(SETTINGS.dictionaryName);
@@ -45,7 +60,8 @@ void DictionaryWordSelectActivity::performLookup() {
     RenderLock lock;
     popupMsg = dictNeedsIndex ? StrId::STR_DICT_INDEXING : StrId::STR_DICT_LOOKING_UP;
   }
-  requestUpdateAndWait();  // paint the page + busy popup before blocking on SD
+  // paint the page + busy popup before blocking on SD, unless the X-Ray step just painted the same
+  if (!busyPainted || dictNeedsIndex) requestUpdateAndWait();
 
   bool ok = dictOpenOk;
   Dictionary::IndexResult indexResult = Dictionary::IndexResult::Ok;
@@ -127,6 +143,38 @@ void DictionaryWordSelectActivity::performLookup() {
   }
   popupTime = millis();
   requestUpdate();
+}
+
+bool DictionaryWordSelectActivity::showXRayCard() {
+  std::string title;
+  std::string html;
+  if (xray::lookUp(*xrayEpub, xraySpot, lookupText, title, html) != xray::LookupResult::Card) return false;
+  {
+    RenderLock lock;
+    popup = Popup::None;
+    page.reset();
+  }
+  auto card = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, std::move(title), std::move(html),
+                                                              /*htmlDefinition=*/true);
+  if (!card) {
+    LOG_ERR("XRAY", "OOM: card activity");
+    return false;
+  }
+  if (SETTINGS.dictionaryName[0] != '\0') card->offerDictionary(&dictionaryRequested);
+  startActivityForResult(std::move(card), [this](const ActivityResult& result) {
+    if (dictionaryRequested) {
+      dictionaryRequested = false;
+      RenderLock lock;
+      // The page behind the card is gone: show the popup rather than an empty screen.
+      popupMsg = StrId::STR_DICT_LOOKING_UP;
+      popup = Popup::Busy;
+      lookupPending = true;
+      return;
+    }
+    setResult(ActivityResult{result});
+    finish();
+  });
+  return true;
 }
 
 void DictionaryWordSelectActivity::loop() {

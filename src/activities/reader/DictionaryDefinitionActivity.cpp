@@ -631,6 +631,16 @@ void DictionaryDefinitionActivity::loop() {
     startSelection();
     return;
   }
+  if (dictionaryRequested) {
+    const bool cardLongPress = mappedInput.wasScreenLongPress(sx, sy);
+    // A long press on the header's Back arrow only closes the card, as a tap does.
+    const bool onBackArrow = cardLongPress && HeaderBackTapTarget::containsUnpadded(sx, sy);
+    if (cardLongPress || mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      *dictionaryRequested = !onBackArrow;
+      finish();
+      return;
+    }
+  }
 
   // Page navigation must keep polling input while the render task refreshes the display.
   auto currentPage = std::atomic_ref(content.currentPage);
@@ -733,7 +743,8 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   scope.endScanAndPrewarm();
   drawBody(fontId, body.x, body.y, currentPage);
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), lookup ? tr(STR_LOOKUP) : "", (currentPage > 0 ? "<" : ""),
+  const char* confirmLabel = lookup ? tr(STR_LOOKUP) : dictionaryRequested ? tr(STR_DICTIONARY) : "";
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, (currentPage > 0 ? "<" : ""),
                                             (currentPage + 1 < totalPages ? ">" : ""));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (messageVisible) {

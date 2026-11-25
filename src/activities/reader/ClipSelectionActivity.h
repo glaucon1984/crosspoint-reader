@@ -39,6 +39,9 @@ class ClipSelectionActivity final : public Activity {
   // Restore a previous selection (page offsets relative to the first page) on enter.
   void setInitialSelection(const Selection& selection) { initialSelection = selection; }
 
+  // Offer Look Up even when no dictionary is set: the book has another source of answers.
+  void offerLookup() { lookupAvailable = true; }
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;

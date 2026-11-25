@@ -2,6 +2,8 @@
 
 Look up words and phrases while reading an EPUB using an offline StarDict dictionary stored on the SD card.
 
+A book with an [X-Ray](./xray.md) sidecar answers a lookup of one of its names with a card first; the dictionary answers every other word.
+
 ## Supported Format
 
 The reader supports **StarDict** dictionaries. When searching for dictionaries online, look for "StarDict format" or files with `.dict`, `.idx`, and `.ifo` extensions.
